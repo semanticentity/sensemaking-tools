@@ -149,17 +149,16 @@ export async function getTopicsAndSubtopics(
 export async function getSummary(
   project: string,
   comments: Comment[],
+  summarizationType: SummarizationType,
   topics?: Topic[],
   additionalContext?: string
 ): Promise<Summary> {
   const sensemaker = new Sensemaker({
     defaultModel: new VertexModel(project, "global"),
   });
-  // TODO: Make the summariation type an argument and add it as a flag in runner.ts. The data
-  // requirements (like requiring votes) would also need updated.
   const summary = await sensemaker.summarize(
     comments,
-    SummarizationType.AGGREGATE_VOTE,
+    summarizationType,
     topics,
     additionalContext
   );
