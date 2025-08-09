@@ -16,6 +16,7 @@
 
 import { Model } from "../models/model";
 import { Comment, SummarizationType, Summary, SummaryContent } from "../types";
+import { summarizeSalesSafari } from "./sales_safari";
 import { IntroSummary } from "./summarization_subtasks/intro";
 import { OverviewSummary } from "./summarization_subtasks/overview";
 import { GroupsSummary } from "./summarization_subtasks/groups";
@@ -41,6 +42,10 @@ export async function summarizeByType(
   summarizationType: SummarizationType,
   additionalContext?: string
 ): Promise<Summary> {
+  if (summarizationType === SummarizationType.SALES_SAFARI) {
+    return summarizeSalesSafari(model, comments);
+  }
+
   let summaryStats: SummaryStats;
   if (summarizationType === SummarizationType.GROUP_INFORMED_CONSENSUS) {
     summaryStats = new GroupedSummaryStats(comments);

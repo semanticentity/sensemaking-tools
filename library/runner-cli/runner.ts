@@ -39,6 +39,20 @@ import {
   writeSummaryToGroundedCSV,
   writeSummaryToHtml,
 } from "./runner_utils";
+import { SummarizationType } from "../src/types";
+
+function getSummarizationType(analysisType: string): SummarizationType {
+  switch (analysisType.toUpperCase()) {
+    case 'AGGREGATE_VOTE':
+      return SummarizationType.AGGREGATE_VOTE;
+    case 'GROUP_INFORMED_CONSENSUS':
+      return SummarizationType.GROUP_INFORMED_CONSENSUS;
+    case 'SALES_SAFARI':
+      return SummarizationType.SALES_SAFARI;
+    default:
+      throw new Error(`Unknown analysis type: ${analysisType}`);
+  }
+}
 
 async function main(): Promise<void> {
   // Parse command line arguments.
@@ -53,15 +67,22 @@ async function main(): Promise<void> {
       "-a, --additionalContext <context>",
       "A short description of the conversation to add context."
     )
+    .option(
+      "--analysisType <type>",
+      "The type of analysis to run. Options: AGGREGATE_VOTE, GROUP_INFORMED_CONSENSUS, SALES_SAFARI",
+      "AGGREGATE_VOTE"
+    )
     .option("-v, --vertexProject <project>", "The Vertex Project name.");
   program.parse(process.argv);
   const options = program.opts();
 
   const comments = await getCommentsFromCsv(options.inputFile);
+  const summarizationType = getSummarizationType(options.analysisType);
 
   const summary = await getSummary(
     options.vertexProject,
     comments,
+    summarizationType,
     undefined,
     options.additionalContext
   );

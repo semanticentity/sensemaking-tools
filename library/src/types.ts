@@ -98,10 +98,12 @@ export type CommentRecord = Static<typeof CommentRecord>;
  *
  * GROUP_INFORMED_CONSENSUS - summarizes the comments with the highest group informed consensus
  * AGGREGATE_VOTE - summarizes the comments based on the majority vote. Does not use votes.
+ * SALES_SAFARI - uses a detailed ethnographic prompt to extract qualitative insights.
  */
 export enum SummarizationType {
   GROUP_INFORMED_CONSENSUS,
   AGGREGATE_VOTE,
+  SALES_SAFARI,
 }
 
 /**
