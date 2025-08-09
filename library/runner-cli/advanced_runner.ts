@@ -39,9 +39,21 @@ import { concatTopics, getCommentsFromCsv, getSummary } from "./runner_utils";
 import { MajoritySummaryStats } from "../src/stats/majority_vote";
 import { TopicStats } from "../src/stats/summary_stats";
 import { RelativeContext } from "../src/tasks/summarization_subtasks/relative_context";
-import { Comment, CommentWithVoteInfo, VoteInfo } from "../src/types";
+import { Comment, CommentWithVoteInfo, SummarizationType, VoteInfo } from "../src/types";
 import { getTotalAgreeRate, getTotalDisagreeRate, getTotalPassRate } from "../src/stats/stats_util";
 
+function getSummarizationType(analysisType: string): SummarizationType {
+  switch (analysisType.toUpperCase()) {
+    case 'AGGREGATE_VOTE':
+      return SummarizationType.AGGREGATE_VOTE;
+    case 'GROUP_INFORMED_CONSENSUS':
+      return SummarizationType.GROUP_INFORMED_CONSENSUS;
+    case 'SALES_SAFARI':
+      return SummarizationType.SALES_SAFARI;
+    default:
+      throw new Error(`Unknown analysis type: ${analysisType}`);
+  }
+}
 interface MinimalTopicStat {
   name: string;
   commentCount: number;
@@ -157,39 +169,58 @@ async function main(): Promise<void> {
       "-a, --additionalContext <context>",
       "A short description of the conversation to add context."
     )
+    .option(
+      "--analysisType <type>",
+      "The type of analysis to run. Options: AGGREGATE_VOTE, GROUP_INFORMED_CONSENSUS, SALES_SAFARI",
+      "AGGREGATE_VOTE"
+    )
     .option("-v, --vertexProject <project>", "The Vertex Project name.");
   program.parse(process.argv);
   const options = program.opts();
 
   const comments = await getCommentsFromCsv(options.inputFile);
-  const stats = new MajoritySummaryStats(comments);
-  if (stats.getStatsByTopic().length === 0) {
-    throw Error(
-      "Expected input comments to have topics. Please categorize them using the " +
-        "categorization_runner.ts"
+  const summarizationType = getSummarizationType(options.analysisType);
+
+  if (summarizationType === SummarizationType.SALES_SAFARI) {
+    const summary = await getSummary(
+      options.vertexProject,
+      comments,
+      summarizationType,
+      undefined,
+      options.additionalContext
     );
+    writeFileSync(options.outputBasename + "-summary-sales-safari.json", JSON.stringify(summary, null, 2));
+  } else {
+    const stats = new MajoritySummaryStats(comments);
+    if (stats.getStatsByTopic().length === 0) {
+      throw Error(
+        "Expected input comments to have topics. Please categorize them using the " +
+          "categorization_runner.ts"
+      );
+    }
+
+    // Modify the SummaryStats output to drop comment info and add RelativeContext.
+    const minimalTopicStats = createMinimalStats(stats.getStatsByTopic());
+    writeFileSync(
+      options.outputBasename + "-topic-stats.json",
+      JSON.stringify(minimalTopicStats, null, 2)
+    );
+
+    const commentsWithScores = getCommentsWithScores(comments, stats);
+    writeFileSync(
+      options.outputBasename + "-comments.json",
+      JSON.stringify(commentsWithScores, null, 2)
+    );
+
+    const summary = await getSummary(
+      options.vertexProject,
+      comments,
+      summarizationType,
+      undefined,
+      options.additionalContext
+    );
+    writeFileSync(options.outputBasename + "-summary-standard.json", JSON.stringify(summary, null, 2));
   }
-
-  // Modify the SummaryStats output to drop comment info and add RelativeContext.
-  const minimalTopicStats = createMinimalStats(stats.getStatsByTopic());
-  writeFileSync(
-    options.outputBasename + "-topic-stats.json",
-    JSON.stringify(minimalTopicStats, null, 2)
-  );
-
-  const commentsWithScores = getCommentsWithScores(comments, stats);
-  writeFileSync(
-    options.outputBasename + "-comments-with-scores.json",
-    JSON.stringify(commentsWithScores, null, 2)
-  );
-
-  const summary = await getSummary(
-    options.vertexProject,
-    comments,
-    undefined,
-    options.additionalContext
-  );
-  writeFileSync(options.outputBasename + "-summary.json", JSON.stringify(summary, null, 2));
 }
 
 main();

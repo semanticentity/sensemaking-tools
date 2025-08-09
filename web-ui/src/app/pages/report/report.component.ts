@@ -1,4 +1,5 @@
 import { CommonModule } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { Component, CUSTOM_ELEMENTS_SCHEMA, QueryList, ViewChildren } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
@@ -13,11 +14,6 @@ import { DialogComponent } from '../../components/dialog/dialog.component';
 import { SensemakingChartWrapperComponent } from '../../components/sensemaking-chart-wrapper/sensemaking-chart-wrapper.component';
 import { StatementCardComponent } from '../../components/statement-card/statement-card.component';
 
-import importedTopicData from  "../../../../data/topic-stats.json";
-import importedSummaryData from  "../../../../data/summary.json";
-import importedCommentData from  "../../../../data/comments.json";
-import importedReportMetadata from "../../../../data/metadata.json";
-
 import {
   VoteGroup,
   Statement,
@@ -26,43 +22,7 @@ import {
 } from "../../models/report.model";
 
 type AlignmentType = "high-alignment" | "low-alignment" | "high-uncertainty";
-
-let totalVoteNumber = 0;
-
-// use comment/topic(subtopic) relationship in comment data to add each comment's details to the topic configuration object
-// also adding up each comment's votes to get total votes for report
-importedCommentData.forEach((comment: Statement) => {
-  const commentTopics = comment.topics?.split(";");
-  commentTopics?.forEach((topicSubtopicString: string) => {
-    const [topic, subtopic] = topicSubtopicString.split(":");
-
-    // add comment to each of its subtopics in the topic data
-    const configTopic = importedTopicData.find((topicData: Topic) => topicData.name === topic);
-    const configSubtopic: Subtopic|undefined = configTopic?.subtopicStats?.find((subtopicData: Subtopic) => subtopicData.name === subtopic);
-    if(!configSubtopic) return;
-    if(!configSubtopic.comments) {
-      configSubtopic.comments = [comment];
-    } else {
-      configSubtopic.comments.push(comment);
-    }
-  });
-
-  // add comment votes to running vote total
-  const voteGroups = Object.values(comment.votes || {});
-  const commentVotes: number = voteGroups.reduce((commentAcc: number, group: VoteGroup) => {
-    return commentAcc + group.agreeCount + group.disagreeCount + group.passCount;
-  }, 0);
-  totalVoteNumber += commentVotes;
-});
-
-const allSubtopicIds: string[] = [];
-importedTopicData.forEach((t: Topic) => {
-  t.subtopicStats.forEach((s: Subtopic) => {
-    const subtopicId = `${t.name}-${s.name}`;
-    s.id = subtopicId;
-    allSubtopicIds.push(subtopicId);
-  });
-});
+type ReportType = 'standard' | 'sales-safari';
 
 @Component({
   selector: 'app-report',
@@ -86,13 +46,18 @@ importedTopicData.forEach((t: Topic) => {
   styleUrl: './report.component.scss'
 })
 export class ReportComponent {
-  // data sources
-  topicData = importedTopicData as Topic[];
-  summaryData = importedSummaryData;
-  commentData = importedCommentData;
-  reportMetadata = importedReportMetadata;
+  reportType: ReportType = 'standard';
 
-  reportTitle: string = this.reportMetadata.title || "Report";
+  // data sources
+  topicData: Topic[] = [];
+  summaryData: any = {};
+  commentData: Statement[] = [];
+  reportMetadata: any = {};
+
+  allSubtopicIds: string[] = [];
+  totalVoteNumber = 0;
+
+  reportTitle: string = "Report";
   selectedAlignmentType: AlignmentType = "high-alignment";
   isStatementDrawerOpen = false;
   drawerSubtopicName = "";
@@ -107,10 +72,68 @@ export class ReportComponent {
 
   @ViewChildren("subtopicPanel") subtopicPanels!: QueryList<MatExpansionPanel>;
 
-  constructor(private dialog: MatDialog) {}
+  constructor(private dialog: MatDialog, private http: HttpClient) {}
 
   ngOnInit(): void {
-    // Initialize view states for each topic
+    this.loadData();
+  }
+
+  loadData() {
+    if (this.reportType === 'sales-safari') {
+      this.http.get<any>('data/summary-sales-safari.json').subscribe(data => {
+        this.summaryData = data;
+      });
+    } else {
+      this.http.get<Topic[]>('data/topic-stats.json').subscribe(topicData => {
+        this.topicData = topicData;
+        this.http.get<Statement[]>('data/comments.json').subscribe(commentData => {
+          this.commentData = commentData;
+          this.http.get<any>('data/summary-standard.json').subscribe(summaryData => {
+            this.summaryData = summaryData;
+            this.http.get<any>('data/metadata.json').subscribe(metadata => {
+              this.reportMetadata = metadata;
+              this.reportTitle = this.reportMetadata.title || "Report";
+              this.processStandardReportData();
+            });
+          });
+        });
+      });
+    }
+  }
+
+  processStandardReportData() {
+    this.totalVoteNumber = 0;
+    this.allSubtopicIds = [];
+
+    this.commentData.forEach((comment: Statement) => {
+      const commentTopics = comment.topics?.split(";");
+      commentTopics?.forEach((topicSubtopicString: string) => {
+        const [topic, subtopic] = topicSubtopicString.split(":");
+        const configTopic = this.topicData.find((topicData: Topic) => topicData.name === topic);
+        const configSubtopic: Subtopic | undefined = configTopic?.subtopicStats?.find((subtopicData: Subtopic) => subtopicData.name === subtopic);
+        if (!configSubtopic) return;
+        if (!configSubtopic.comments) {
+          configSubtopic.comments = [comment];
+        } else {
+          configSubtopic.comments.push(comment);
+        }
+      });
+
+      const voteGroups = Object.values(comment.votes || {});
+      const commentVotes: number = voteGroups.reduce((commentAcc: number, group: VoteGroup) => {
+        return commentAcc + group.agreeCount + group.disagreeCount + group.passCount;
+      }, 0);
+      this.totalVoteNumber += commentVotes;
+    });
+
+    this.topicData.forEach((t: Topic) => {
+      t.subtopicStats.forEach((s: Subtopic) => {
+        const subtopicId = `${t.name}-${s.name}`;
+        s.id = subtopicId;
+        this.allSubtopicIds.push(subtopicId);
+      });
+    });
+
     this.topicData.forEach((topic: { name: string }) => {
       this.topicAlignmentViews[topic.name] = 'solid';
     });
@@ -150,7 +173,7 @@ export class ReportComponent {
   // used by nav to open subtopic accordion panel
   // scrolling to subtopic is handled by event listener responding to "expand" event
   openSubtopicPanel(elementId?: string) {
-    const panelIndex = allSubtopicIds.indexOf(elementId || "");
+    const panelIndex = this.allSubtopicIds.indexOf(elementId || "");
     this.subtopicPanels.toArray()[panelIndex]?.open();
   }
 
@@ -160,9 +183,9 @@ export class ReportComponent {
   }
 
   topicNumber = this.topicData.length;
-  subtopicNumber = allSubtopicIds.length;
+  subtopicNumber = this.allSubtopicIds.length;
   totalStatements = this.commentData.length;
-  totalVotes = totalVoteNumber;
+  totalVotes = this.totalVoteNumber;
 
   get alignmentString() {
     switch(this.selectedAlignmentType) {
@@ -205,7 +228,7 @@ export class ReportComponent {
   }
 
   getTopicSummaryData(topicName: string): any {
-    const summaryTopicData: any = this.summaryData.contents.find(c => c.title.includes("Topics"));
+    const summaryTopicData: any = this.summaryData.contents.find((c: any) => c.title.includes("Topics"));
     const topicData = summaryTopicData?.subContents.find((s: any) => s.title.includes(topicName));
     return topicData;
   }

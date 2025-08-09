@@ -4,6 +4,10 @@
       <section class="report-header">
         <div class="report-header-details">
           <h1>{{ reportTitle }}</h1>
+          <mat-button-toggle-group [(ngModel)]="reportType" (change)="loadData()">
+            <mat-button-toggle value="standard">Standard Report</mat-button-toggle>
+            <mat-button-toggle value="sales-safari">Sales Safari</mat-button-toggle>
+          </mat-button-toggle-group>
         </div>
         <button
           mat-stroked-button
@@ -11,7 +15,7 @@
           (click)="openShareReportDialog({ title: 'Share report', text: 'Copy link to share report' })"
         ><mat-icon>share</mat-icon> Share Report</button>
       </section>
-      <div class="report-main">
+      <div class="report-main" *ngIf="reportType === 'standard'">
         <div class="nav">
           <button
             mat-flat-button
@@ -281,6 +285,18 @@
                   </div>
                 </mat-expansion-panel>
               </mat-accordion>
+            </div>
+          </section>
+        </div>
+      </div>
+      <div class="report-main" *ngIf="reportType === 'sales-safari'">
+        <div class="report-content">
+          <section class="card">
+            <div class="card-header">
+              <h2>Sales Safari Report</h2>
+            </div>
+            <div class="card-section">
+              <markdown [data]="summaryData.contents[0].text"></markdown>
             </div>
           </section>
         </div>
